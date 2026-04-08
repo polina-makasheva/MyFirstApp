@@ -54,6 +54,8 @@
                 android:layout_margin="8dp"/>
         </LinearLayout>
 
+        <!-- Новая кнопка "Обмануть!" -->
+
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -63,18 +65,28 @@
                 android:id="@+id/true_button"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_margin="8dp"
                 android:text="@string/true_button"
-                android:textSize="18sp"
-                android:layout_margin="8dp"/>
+                android:textSize="18sp" />
 
             <Button
                 android:id="@+id/false_button"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_margin="8dp"
                 android:text="@string/false_button"
-                android:textSize="18sp"
-                android:layout_margin="8dp"/>
+                android:textSize="18sp" />
         </LinearLayout>
+
+        <Button
+            android:id="@+id/deceit_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:backgroundTint="@android:color/holo_red_light"
+            android:text="@string/deceit_button"
+            android:textSize="18sp" />
+
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>
