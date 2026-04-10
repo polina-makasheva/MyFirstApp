@@ -1,5 +1,6 @@
 package ru.makasheva.bookdepository;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -12,7 +13,6 @@ import androidx.recyclerview.widget.RecyclerView;
 import java.text.SimpleDateFormat;
 import java.util.List;
 import java.util.Locale;
-
 
 public class BookListFragment extends Fragment {
 
@@ -31,6 +31,13 @@ public class BookListFragment extends Fragment {
         return view;
     }
 
+    // Шаг 9: Перезагрузка списка при возврате
+    @Override
+    public void onResume() {
+        super.onResume();
+        updateUI();
+    }
+
     private void updateUI() {
         BookLab bookLab = BookLab.get(getActivity());
         List<Book> books = bookLab.getBooks();
@@ -44,7 +51,7 @@ public class BookListFragment extends Fragment {
     }
 
     // ViewHolder
-    private class BookHolder extends RecyclerView.ViewHolder {
+    private class BookHolder extends RecyclerView.ViewHolder implements View.OnClickListener {
         private Book mBook;
         private TextView mTitleTextView;
         private TextView mDateTextView;
@@ -52,21 +59,11 @@ public class BookListFragment extends Fragment {
 
         public BookHolder(LayoutInflater inflater, ViewGroup parent) {
             super(inflater.inflate(R.layout.list_item_book, parent, false));
+            itemView.setOnClickListener(this);
 
             mTitleTextView = itemView.findViewById(R.id.list_item_book_title_text_view);
             mDateTextView = itemView.findViewById(R.id.list_item_book_date_text_view);
             mReadedCheckBox = itemView.findViewById(R.id.list_item_book_readed_check_box);
-
-            // Шаг 14: Обработка нажатия на элемент списка
-            itemView.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    // Переход к деталям книги (пока заглушка)
-                    android.widget.Toast.makeText(v.getContext(),
-                            "Книга: " + mBook.getTitle(),
-                            android.widget.Toast.LENGTH_SHORT).show();
-                }
-            });
         }
 
         public void bind(Book book) {
@@ -77,6 +74,12 @@ public class BookListFragment extends Fragment {
             mDateTextView.setText(sdf.format(mBook.getDate()));
 
             mReadedCheckBox.setChecked(mBook.isReaded());
+        }
+
+        @Override
+        public void onClick(View v) {
+            Intent intent = BookActivity.newIntent(getActivity(), mBook.getId());
+            startActivity(intent);
         }
     }
 
