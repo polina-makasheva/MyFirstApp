@@ -1,5 +1,7 @@
 package ru.makasheva.bookdepository;
 
+import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -11,8 +13,10 @@ import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.TextView;
 import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentManager;
 
 import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -21,6 +25,9 @@ public class BookFragment extends Fragment {
     private Book mBook;
     private EditText mTitleField;
     private CheckBox mReadedCheckBox;
+    private static final String DIALOG_DATE = "DialogDate";
+    private TextView mDateTextView;
+    private static final int REQUEST_DATE = 0;
 
     // Шаг 4: Метод newInstance
     public static BookFragment newInstance(UUID bookId) {
@@ -45,6 +52,19 @@ public class BookFragment extends Fragment {
                              Bundle savedInstanceState) {
         View v = inflater.inflate(R.layout.fragment_book, container, false);
 
+        mDateTextView = v.findViewById(R.id.book_date);
+        mDateTextView.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                FragmentManager manager = getFragmentManager();
+                DatePickerFragment dialog = DatePickerFragment
+                        .newInstance(mBook.getDate());
+                dialog.setTargetFragment(BookFragment.this, REQUEST_DATE);
+                dialog.show(manager, DIALOG_DATE);
+            }
+
+        });
+
         // Поле для названия книги
         mTitleField = v.findViewById(R.id.book_title);
         mTitleField.setText(mBook.getTitle());
@@ -59,14 +79,8 @@ public class BookFragment extends Fragment {
 
             @Override
             public void afterTextChanged(Editable s) {}
-        });
 
-        // Поле для даты
-        TextView dateTextView = v.findViewById(R.id.book_date);
-        if (dateTextView != null) {
-            SimpleDateFormat sdf = new SimpleDateFormat("dd.MM.yyyy", Locale.getDefault());
-            dateTextView.setText(sdf.format(mBook.getDate()));
-        }
+        });
 
         // Чекбокс "Прочитана"
         mReadedCheckBox = v.findViewById(R.id.book_readed);
@@ -78,6 +92,25 @@ public class BookFragment extends Fragment {
             }
         });
 
+        updateDate();
+
         return v;
+    }
+
+    private void updateDate() {
+        SimpleDateFormat sdf = new SimpleDateFormat("dd.MM.yyyy", Locale.getDefault());
+        mDateTextView.setText(sdf.format(mBook.getDate()));
+    }
+
+    @Override
+    public void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (resultCode != Activity.RESULT_OK) {
+            return;
+        }
+        if (requestCode == REQUEST_DATE) {
+            Date date = (Date) data.getSerializableExtra(DatePickerFragment.EXTRA_DATE);
+            mBook.setDate(date);
+            updateDate();
+        }
     }
 }
