@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 public class BookLab {
+
     private static BookLab sBookLab;
     private List<Book> mBooks;
 
@@ -17,6 +18,9 @@ public class BookLab {
             book.setReaded(i % 2 == 0);
             mBooks.add(book);
         }
+    }
+    public void addBook(Book book) {
+        mBooks.add(book);
     }
 
     // Шаг 1: Метод getBook(UUID id)
@@ -36,6 +40,7 @@ public class BookLab {
         }
         return sBookLab;
     }
+
 
     // Добавлен метод getLab() для совместимости с вызовами BookLab.getLab(getActivity())
     public static BookLab getLab(Context context) {
