@@ -10,16 +10,18 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CheckBox;
 import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.AppCompatActivity;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-import androidx.appcompat.app.AppCompatActivity;
+
 import java.text.SimpleDateFormat;
 import java.util.List;
 import java.util.Locale;
 
 public class BookListFragment extends Fragment {
-
     private RecyclerView mBookRecyclerView;
     private BookAdapter mAdapter;
     private boolean mSubtitleVisible = false;
@@ -33,19 +35,17 @@ public class BookListFragment extends Fragment {
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.fragment_book_list, container, false);
-
         mBookRecyclerView = view.findViewById(R.id.book_recycler_view);
         mBookRecyclerView.setLayoutManager(new LinearLayoutManager(getActivity()));
-
         updateUI();
-
         return view;
     }
 
     @Override
-    public void onCreateOptionsMenu(Menu menu, MenuInflater inflater) {
+    public void onCreateOptionsMenu(@NonNull Menu menu, @NonNull MenuInflater inflater) {
         super.onCreateOptionsMenu(menu, inflater);
         inflater.inflate(R.menu.fragment_book_list, menu);
+
         MenuItem subtitleItem = menu.findItem(R.id.menu_item_show_subtitle);
         if (mSubtitleVisible) {
             subtitleItem.setTitle(R.string.hide_subtitle);
@@ -55,16 +55,18 @@ public class BookListFragment extends Fragment {
     }
 
     @Override
-    public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == R.id.menu_item_new_book) {
+    public boolean onOptionsItemSelected(@NonNull MenuItem item) {
+        int itemId = item.getItemId();
+
+        if (itemId == R.id.menu_item_new_book) {
             Book book = new Book();
             BookLab.get(getActivity()).addBook(book);
             Intent intent = BookPagerActivity.newIntent(getActivity(), book.getId());
             startActivity(intent);
             return true;
-        } else if (item.getItemId() == R.id.menu_item_show_subtitle) {
+        } else if (itemId == R.id.menu_item_show_subtitle) {
             mSubtitleVisible = !mSubtitleVisible;
-            getActivity().invalidateOptionsMenu();
+            requireActivity().invalidateOptionsMenu();
             updateSubtitle();
             return true;
         } else {
@@ -72,48 +74,50 @@ public class BookListFragment extends Fragment {
         }
     }
 
-    // Шаг 9: Перезагрузка списка при возврате
+
+    private void updateSubtitle() {
+        BookLab bookLab = BookLab.get(getActivity());
+        int bookCount = bookLab.getBooks().size();
+        String subtitle = getString(R.string.subtitle_format, bookCount);
+
+        if (!mSubtitleVisible) {
+            subtitle = null;
+        }
+
+        AppCompatActivity activity = (AppCompatActivity) requireActivity();
+        if (activity.getSupportActionBar() != null) {
+            activity.getSupportActionBar().setSubtitle(subtitle);
+        }
+    }
+
+    private void updateUI() {
+        BookLab bookLab = BookLab.get(getActivity());
+        List<Book> books = bookLab.getBooks();
+
+        if (mAdapter == null) {
+            mAdapter = new BookAdapter(books);
+            mBookRecyclerView.setAdapter(mAdapter);
+        } else {
+            mAdapter.setBooks(books);
+        }
+        updateSubtitle();
+    }
+
     @Override
     public void onResume() {
         super.onResume();
         updateUI();
     }
 
-    private void updateUI() {
-        BookLab bookLab = BookLab.get(getActivity());
-        List<Book> books = bookLab.getBooks();
-        if (mAdapter == null) {
-            mAdapter = new BookAdapter(books);
-            mBookRecyclerView.setAdapter(mAdapter);
-        } else {
-            mAdapter.setBooks(books);
-            mAdapter.notifyDataSetChanged();
-        }
-        updateSubtitle();
-    }
-
-    private void updateSubtitle() {
-        BookLab bookLab = BookLab.get(getActivity());
-        int bookCount = bookLab.getBooks().size();
-        String subtitle = getString(R.string.subtitle_format, bookCount);
-        if (!mSubtitleVisible) {
-            subtitle = null;
-        }
-        AppCompatActivity activity = (AppCompatActivity) getActivity();
-        activity.getSupportActionBar().setSubtitle(subtitle);
-    }
-
-    // ViewHolder
     private class BookHolder extends RecyclerView.ViewHolder implements View.OnClickListener {
         private Book mBook;
-        private TextView mTitleTextView;
-        private TextView mDateTextView;
-        private CheckBox mReadedCheckBox;
+        private final TextView mTitleTextView;
+        private final TextView mDateTextView;
+        private final CheckBox mReadedCheckBox;
 
         public BookHolder(LayoutInflater inflater, ViewGroup parent) {
             super(inflater.inflate(R.layout.list_item_book, parent, false));
             itemView.setOnClickListener(this);
-
             mTitleTextView = itemView.findViewById(R.id.list_item_book_title_text_view);
             mDateTextView = itemView.findViewById(R.id.list_item_book_date_text_view);
             mReadedCheckBox = itemView.findViewById(R.id.list_item_book_readed_check_box);
@@ -122,21 +126,22 @@ public class BookListFragment extends Fragment {
         public void bind(Book book) {
             mBook = book;
             mTitleTextView.setText(mBook.getTitle());
-
+            // Если заголовок пустой, показываем "Без названия"
+            if (mTitleTextView.getText().toString().isEmpty()) {
+                mTitleTextView.setText("Без названия");
+            }
             SimpleDateFormat sdf = new SimpleDateFormat("dd.MM.yyyy", Locale.getDefault());
             mDateTextView.setText(sdf.format(mBook.getDate()));
-
             mReadedCheckBox.setChecked(mBook.isReaded());
         }
 
         @Override
         public void onClick(View v) {
-            Intent intent = BookPagerActivity.newIntent(getActivity(), mBook.getId());
+            Intent intent = BookPagerActivity.newIntent(requireActivity(), mBook.getId());
             startActivity(intent);
         }
     }
 
-    // Adapter
     private class BookAdapter extends RecyclerView.Adapter<BookHolder> {
         private List<Book> mBooks;
 
@@ -146,16 +151,18 @@ public class BookListFragment extends Fragment {
 
         public void setBooks(List<Book> books) {
             mBooks = books;
+            notifyDataSetChanged();
+        }
+
+        @NonNull
+        @Override
+        public BookHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            LayoutInflater inflater = LayoutInflater.from(getActivity());
+            return new BookHolder(inflater, parent);
         }
 
         @Override
-        public BookHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-            LayoutInflater layoutInflater = LayoutInflater.from(getActivity());
-            return new BookHolder(layoutInflater, parent);
-        }
-
-        @Override
-        public void onBindViewHolder(BookHolder holder, int position) {
+        public void onBindViewHolder(@NonNull BookHolder holder, int position) {
             Book book = mBooks.get(position);
             holder.bind(book);
         }
@@ -164,5 +171,6 @@ public class BookListFragment extends Fragment {
         public int getItemCount() {
             return mBooks.size();
         }
+
     }
 }

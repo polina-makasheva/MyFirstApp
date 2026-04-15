@@ -6,12 +6,17 @@ import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
+import android.view.Menu;
+import android.view.MenuInflater;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.TextView;
+import android.widget.Toast;
+
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 
@@ -21,15 +26,16 @@ import java.util.Locale;
 import java.util.UUID;
 
 public class BookFragment extends Fragment {
+
     private static final String ARG_BOOK_ID = "book_id";
+    private static final String DIALOG_DATE = "DialogDate";
+    private static final int REQUEST_DATE = 0;
+
     private Book mBook;
     private EditText mTitleField;
     private CheckBox mReadedCheckBox;
-    private static final String DIALOG_DATE = "DialogDate";
     private TextView mDateTextView;
-    private static final int REQUEST_DATE = 0;
 
-    // Шаг 4: Метод newInstance
     public static BookFragment newInstance(UUID bookId) {
         Bundle args = new Bundle();
         args.putSerializable(ARG_BOOK_ID, bookId);
@@ -38,15 +44,15 @@ public class BookFragment extends Fragment {
         return fragment;
     }
 
-    // Шаг 5: Получение ID книги из аргументов
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        setHasOptionsMenu(true); // ОБЯЗАТЕЛЬНО для отображения меню
+
         UUID bookId = (UUID) getArguments().getSerializable(ARG_BOOK_ID);
         mBook = BookLab.get(getActivity()).getBook(bookId);
     }
 
-    // Шаг 7: Отображение данных книги (название, дата, чекбокс)
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container,
                              Bundle savedInstanceState) {
@@ -62,10 +68,8 @@ public class BookFragment extends Fragment {
                 dialog.setTargetFragment(BookFragment.this, REQUEST_DATE);
                 dialog.show(manager, DIALOG_DATE);
             }
-
         });
 
-        // Поле для названия книги
         mTitleField = v.findViewById(R.id.book_title);
         mTitleField.setText(mBook.getTitle());
         mTitleField.addTextChangedListener(new TextWatcher() {
@@ -79,10 +83,8 @@ public class BookFragment extends Fragment {
 
             @Override
             public void afterTextChanged(Editable s) {}
-
         });
 
-        // Чекбокс "Прочитана"
         mReadedCheckBox = v.findViewById(R.id.book_readed);
         mReadedCheckBox.setChecked(mBook.isReaded());
         mReadedCheckBox.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
@@ -93,13 +95,14 @@ public class BookFragment extends Fragment {
         });
 
         updateDate();
-
         return v;
     }
 
     private void updateDate() {
-        SimpleDateFormat sdf = new SimpleDateFormat("dd.MM.yyyy", Locale.getDefault());
-        mDateTextView.setText(sdf.format(mBook.getDate()));
+        if (mBook.getDate() != null) {
+            SimpleDateFormat sdf = new SimpleDateFormat("dd.MM.yyyy", Locale.getDefault());
+            mDateTextView.setText(sdf.format(mBook.getDate()));
+        }
     }
 
     @Override
@@ -112,5 +115,41 @@ public class BookFragment extends Fragment {
             mBook.setDate(date);
             updateDate();
         }
+    }
+
+    // СОЗДАНИЕ МЕНЮ
+    @Override
+    public void onCreateOptionsMenu(Menu menu, MenuInflater inflater) {
+        super.onCreateOptionsMenu(menu, inflater);
+        inflater.inflate(R.menu.fragment_book, menu);
+    }
+
+    // ОБРАБОТКА НАЖАТИЯ НА ПУНКТ МЕНЮ
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == R.id.menu_item_delete_book) {
+            deleteBook();
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
+    }
+
+    private void deleteBook() {
+        // Удаляем книгу
+        BookLab.get(getActivity()).deleteBook(mBook);
+
+        // Показываем сообщение
+        Toast.makeText(getActivity(), "Книга удалена", Toast.LENGTH_SHORT).show();
+
+        // Закрываем активность и возвращаемся к списку
+        if (getActivity() != null) {
+            getActivity().finish();
+        }
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        BookLab.get(getActivity()).updateBook(mBook);
     }
 }

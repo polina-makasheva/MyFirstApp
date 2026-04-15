@@ -9,9 +9,16 @@ public class Book {
     private Date mDate;
     private boolean mReaded;
 
+    // DAY 13: Добавлен конструктор с параметром UUID
     public Book() {
-        mId = UUID.randomUUID();
+        this(UUID.randomUUID());
+    }
+
+    // DAY 13: Новый конструктор для восстановления из БД
+    public Book(UUID id) {
+        mId = id;
         mDate = new Date();
+        mTitle = "";
     }
 
     public UUID getId() {
