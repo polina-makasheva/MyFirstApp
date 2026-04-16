@@ -2,15 +2,19 @@ package ru.makasheva.bookdepository;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.text.format.DateFormat;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.EditText;
@@ -35,6 +39,23 @@ public class BookFragment extends Fragment {
     private EditText mTitleField;
     private CheckBox mReadedCheckBox;
     private TextView mDateTextView;
+    private Button mReportButton;
+    private Button mOpenBrowserButton;  // Новая кнопка
+
+    private String getBookReport() {
+        String readedString;
+        if (mBook.isReaded()) {
+            readedString = getString(R.string.book_report_readed);
+        } else {
+            readedString = getString(R.string.book_report_unreaded);
+        }
+        String dateString = DateFormat.getDateFormat(getActivity()).format(mBook.getDate());
+        String report = getString(R.string.book_report,
+                mBook.getTitle(),
+                dateString,
+                readedString);
+        return report;
+    }
 
     public static BookFragment newInstance(UUID bookId) {
         Bundle args = new Bundle();
@@ -47,7 +68,7 @@ public class BookFragment extends Fragment {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setHasOptionsMenu(true); // ОБЯЗАТЕЛЬНО для отображения меню
+        setHasOptionsMenu(true);
 
         UUID bookId = (UUID) getArguments().getSerializable(ARG_BOOK_ID);
         mBook = BookLab.get(getActivity()).getBook(bookId);
@@ -94,6 +115,46 @@ public class BookFragment extends Fragment {
             }
         });
 
+        Button mOpenBrowserButton = v.findViewById(R.id.book_open_browser);
+        mOpenBrowserButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String searchQuery = mBook.getTitle();
+                if (searchQuery != null && !searchQuery.isEmpty()) {
+                    // Кодируем название книги для URL
+                    String encodedQuery = Uri.encode(searchQuery);
+                    Uri webPage = Uri.parse("https://www.google.com/search?q=" + encodedQuery);
+                    Intent intent = new Intent(Intent.ACTION_VIEW, webPage);
+
+                    // ПРИНУДИТЕЛЬНО ОТКРЫВАЕМ В БРАУЗЕРЕ
+                    intent.setPackage("com.android.chrome"); // Для Chrome
+
+                    // Или используем более универсальный способ:
+                    // intent.setPackage("com.android.browser"); // Для стандартного браузера
+
+                    // Проверяем, есть ли браузер на устройстве
+                    PackageManager packageManager = getActivity().getPackageManager();
+                    if (intent.resolveActivity(packageManager) != null) {
+                        startActivity(intent);
+                    } else {
+                        // Если Chrome не найден, пробуем без указания пакета
+                        intent.setPackage(null);
+                        if (intent.resolveActivity(packageManager) != null) {
+                            startActivity(intent);
+                        } else {
+                            Toast.makeText(getActivity(),
+                                    "Нет браузера для открытия ссылки",
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                } else {
+                    Toast.makeText(getActivity(),
+                            "Название книги не указано",
+                            Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+
         updateDate();
         return v;
     }
@@ -117,14 +178,12 @@ public class BookFragment extends Fragment {
         }
     }
 
-    // СОЗДАНИЕ МЕНЮ
     @Override
     public void onCreateOptionsMenu(Menu menu, MenuInflater inflater) {
         super.onCreateOptionsMenu(menu, inflater);
         inflater.inflate(R.menu.fragment_book, menu);
     }
 
-    // ОБРАБОТКА НАЖАТИЯ НА ПУНКТ МЕНЮ
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         if (item.getItemId() == R.id.menu_item_delete_book) {
@@ -135,13 +194,8 @@ public class BookFragment extends Fragment {
     }
 
     private void deleteBook() {
-        // Удаляем книгу
         BookLab.get(getActivity()).deleteBook(mBook);
-
-        // Показываем сообщение
         Toast.makeText(getActivity(), "Книга удалена", Toast.LENGTH_SHORT).show();
-
-        // Закрываем активность и возвращаемся к списку
         if (getActivity() != null) {
             getActivity().finish();
         }
