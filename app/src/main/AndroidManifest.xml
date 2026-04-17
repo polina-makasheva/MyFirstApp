@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -12,9 +14,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.BackgroundDemo">
         <activity
-            android:name=".BackgroundDemoActivity"
-            android:label="Фоновые задачи"
+            android:name=".NotificationDemoActivity"
+            android:label="Уведомления"
             android:exported="true">
+
+
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
