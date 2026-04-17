@@ -9,16 +9,15 @@ public class Book {
     private Date mDate;
     private boolean mReaded;
 
-    // DAY 13: Добавлен конструктор с параметром UUID
     public Book() {
         this(UUID.randomUUID());
     }
 
-    // DAY 13: Новый конструктор для восстановления из БД
     public Book(UUID id) {
         mId = id;
         mDate = new Date();
         mTitle = "";
+        mReaded = false;
     }
 
     public UUID getId() {
@@ -47,5 +46,9 @@ public class Book {
 
     public void setReaded(boolean readed) {
         mReaded = readed;
+    }
+
+    public String getPhotoFilename() {
+        return "IMG_" + getId().toString() + ".jpg";
     }
 }

@@ -4,10 +4,11 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.text.Editable;
 import android.text.TextWatcher;
-import android.text.format.DateFormat;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuInflater;
@@ -16,14 +17,18 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CheckBox;
-import android.widget.CompoundButton;
 import android.widget.EditText;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
+import androidx.core.content.FileProvider;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 
+import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -34,28 +39,17 @@ public class BookFragment extends Fragment {
     private static final String ARG_BOOK_ID = "book_id";
     private static final String DIALOG_DATE = "DialogDate";
     private static final int REQUEST_DATE = 0;
+    private static final int REQUEST_PHOTO = 1;
+    private static final int REQUEST_CAMERA_PERMISSION = 2;
 
     private Book mBook;
+    private File mPhotoFile;
     private EditText mTitleField;
     private CheckBox mReadedCheckBox;
     private TextView mDateTextView;
-    private Button mReportButton;
-    private Button mOpenBrowserButton;  // Новая кнопка
-
-    private String getBookReport() {
-        String readedString;
-        if (mBook.isReaded()) {
-            readedString = getString(R.string.book_report_readed);
-        } else {
-            readedString = getString(R.string.book_report_unreaded);
-        }
-        String dateString = DateFormat.getDateFormat(getActivity()).format(mBook.getDate());
-        String report = getString(R.string.book_report,
-                mBook.getTitle(),
-                dateString,
-                readedString);
-        return report;
-    }
+    private ImageButton mPhotoButton;
+    private ImageView mPhotoView;
+    private Button mOpenBrowserButton;
 
     public static BookFragment newInstance(UUID bookId) {
         Bundle args = new Bundle();
@@ -71,25 +65,24 @@ public class BookFragment extends Fragment {
         setHasOptionsMenu(true);
 
         UUID bookId = (UUID) getArguments().getSerializable(ARG_BOOK_ID);
-        mBook = BookLab.get(getActivity()).getBook(bookId);
+        if (bookId != null && getActivity() != null) {
+            mBook = BookLab.get(getActivity()).getBook(bookId);
+        }
+
+        if (mBook != null && getActivity() != null) {
+            mPhotoFile = BookLab.get(getActivity()).getPhotoFile(mBook);
+        }
     }
 
     @Override
-    public View onCreateView(LayoutInflater inflater, ViewGroup container,
+    public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container,
                              Bundle savedInstanceState) {
         View v = inflater.inflate(R.layout.fragment_book, container, false);
 
-        mDateTextView = v.findViewById(R.id.book_date);
-        mDateTextView.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                FragmentManager manager = getFragmentManager();
-                DatePickerFragment dialog = DatePickerFragment
-                        .newInstance(mBook.getDate());
-                dialog.setTargetFragment(BookFragment.this, REQUEST_DATE);
-                dialog.show(manager, DIALOG_DATE);
-            }
-        });
+        if (mBook == null) {
+            Toast.makeText(getActivity(), "Ошибка загрузки книги", Toast.LENGTH_SHORT).show();
+            return v;
+        }
 
         mTitleField = v.findViewById(R.id.book_title);
         mTitleField.setText(mBook.getTitle());
@@ -99,93 +92,193 @@ public class BookFragment extends Fragment {
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
-                mBook.setTitle(s.toString());
+                if (mBook != null) {
+                    mBook.setTitle(s.toString());
+                }
             }
 
             @Override
             public void afterTextChanged(Editable s) {}
         });
 
+        mDateTextView = v.findViewById(R.id.book_date);
+        updateDate();
+        mDateTextView.setOnClickListener(v1 -> {
+            if (getFragmentManager() != null) {
+                FragmentManager manager = getFragmentManager();
+                DatePickerFragment dialog = DatePickerFragment.newInstance(mBook.getDate());
+                dialog.setTargetFragment(BookFragment.this, REQUEST_DATE);
+                dialog.show(manager, DIALOG_DATE);
+            }
+        });
+
         mReadedCheckBox = v.findViewById(R.id.book_readed);
         mReadedCheckBox.setChecked(mBook.isReaded());
-        mReadedCheckBox.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+        mReadedCheckBox.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (mBook != null) {
                 mBook.setReaded(isChecked);
             }
         });
 
-        Button mOpenBrowserButton = v.findViewById(R.id.book_open_browser);
-        mOpenBrowserButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                String searchQuery = mBook.getTitle();
-                if (searchQuery != null && !searchQuery.isEmpty()) {
-                    // Кодируем название книги для URL
-                    String encodedQuery = Uri.encode(searchQuery);
-                    Uri webPage = Uri.parse("https://www.google.com/search?q=" + encodedQuery);
-                    Intent intent = new Intent(Intent.ACTION_VIEW, webPage);
+        mPhotoButton = v.findViewById(R.id.book_camera);
+        mPhotoView = v.findViewById(R.id.book_photo);
 
-                    // ПРИНУДИТЕЛЬНО ОТКРЫВАЕМ В БРАУЗЕРЕ
-                    intent.setPackage("com.android.chrome"); // Для Chrome
+        mOpenBrowserButton = v.findViewById(R.id.book_open_browser);
+        mOpenBrowserButton.setOnClickListener(v1 -> openBookInBrowser());
 
-                    // Или используем более универсальный способ:
-                    // intent.setPackage("com.android.browser"); // Для стандартного браузера
-
-                    // Проверяем, есть ли браузер на устройстве
-                    PackageManager packageManager = getActivity().getPackageManager();
-                    if (intent.resolveActivity(packageManager) != null) {
-                        startActivity(intent);
-                    } else {
-                        // Если Chrome не найден, пробуем без указания пакета
-                        intent.setPackage(null);
-                        if (intent.resolveActivity(packageManager) != null) {
-                            startActivity(intent);
-                        } else {
-                            Toast.makeText(getActivity(),
-                                    "Нет браузера для открытия ссылки",
-                                    Toast.LENGTH_SHORT).show();
-                        }
-                    }
-                } else {
-                    Toast.makeText(getActivity(),
-                            "Название книги не указано",
-                            Toast.LENGTH_SHORT).show();
-                }
+        // Обработчик нажатия на фото для открытия увеличенного изображения
+        mPhotoView.setOnClickListener(v12 -> {
+            if (mPhotoFile != null && mPhotoFile.exists()) {
+                PhotoDialogFragment dialog = PhotoDialogFragment.newInstance(mPhotoFile.getPath());
+                dialog.show(getChildFragmentManager(), "PhotoDialog");
+            } else {
+                Toast.makeText(getActivity(), "Фотография не добавлена", Toast.LENGTH_SHORT).show();
             }
         });
 
-        updateDate();
+        setupCamera();
+        updatePhotoView();
+
         return v;
     }
 
+    private void openBookInBrowser() {
+        String bookTitle = mBook.getTitle();
+        if (bookTitle == null || bookTitle.trim().isEmpty()) {
+            Toast.makeText(getActivity(), "Название книги не указано", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        String query = Uri.encode(bookTitle);
+        Uri uri = Uri.parse("https://www.google.com/search?q=" + query);
+        Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+
+        if (intent.resolveActivity(getActivity().getPackageManager()) != null) {
+            startActivity(intent);
+        } else {
+            Toast.makeText(getActivity(), "Браузер не найден", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void setupCamera() {
+        if (mPhotoFile == null || getActivity() == null) {
+            if (mPhotoButton != null) mPhotoButton.setEnabled(false);
+            return;
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                getActivity().checkSelfPermission(android.Manifest.permission.CAMERA)
+                        != PackageManager.PERMISSION_GRANTED) {
+            requestCameraPermission();
+        }
+
+        Intent captureImage = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+        PackageManager packageManager = getActivity().getPackageManager();
+        boolean canTakePhoto = captureImage.resolveActivity(packageManager) != null;
+
+        if (canTakePhoto) {
+            Uri uri;
+            if (Build.VERSION.SDK_INT < 24) {
+                uri = Uri.fromFile(mPhotoFile);
+            } else {
+                uri = FileProvider.getUriForFile(requireActivity(),
+                        requireActivity().getPackageName() + ".provider", mPhotoFile);
+            }
+            captureImage.putExtra(MediaStore.EXTRA_OUTPUT, uri);
+
+            mPhotoButton.setOnClickListener(v -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                        getActivity() != null &&
+                        getActivity().checkSelfPermission(android.Manifest.permission.CAMERA)
+                                != PackageManager.PERMISSION_GRANTED) {
+                    requestCameraPermission();
+                    return;
+                }
+                startActivityForResult(captureImage, REQUEST_PHOTO);
+            });
+        } else {
+            mPhotoButton.setEnabled(false);
+            Toast.makeText(getActivity(), "Камера недоступна", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void requestCameraPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            requestPermissions(new String[]{android.Manifest.permission.CAMERA},
+                    REQUEST_CAMERA_PERMISSION);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
+                                           @NonNull int[] grantResults) {
+        if (requestCode == REQUEST_CAMERA_PERMISSION) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                setupCamera();
+                updatePhotoView();
+            } else {
+                Toast.makeText(getActivity(),
+                        "Для добавления фото требуется разрешение на камеру",
+                        Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
+    private void updatePhotoView() {
+        if (mPhotoView == null) return;
+
+        if (mPhotoFile == null || !mPhotoFile.exists()) {
+            mPhotoView.setImageDrawable(null);
+            if (getActivity() != null) {
+                mPhotoView.setBackgroundColor(getResources().getColor(android.R.color.darker_gray));
+            }
+        } else {
+            try {
+                if (getActivity() != null) {
+                    android.graphics.Bitmap bitmap = PictureUtils.getScaledBitmap(mPhotoFile.getPath(), getActivity());
+                    mPhotoView.setImageBitmap(bitmap);
+                }
+            } catch (Exception e) {
+                e.printStackTrace();
+                mPhotoView.setImageDrawable(null);
+            }
+        }
+    }
+
     private void updateDate() {
-        if (mBook.getDate() != null) {
+        if (mDateTextView != null && mBook != null && mBook.getDate() != null) {
             SimpleDateFormat sdf = new SimpleDateFormat("dd.MM.yyyy", Locale.getDefault());
             mDateTextView.setText(sdf.format(mBook.getDate()));
         }
     }
 
+    @SuppressWarnings("deprecation")
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (resultCode != Activity.RESULT_OK) {
             return;
         }
         if (requestCode == REQUEST_DATE) {
-            Date date = (Date) data.getSerializableExtra(DatePickerFragment.EXTRA_DATE);
-            mBook.setDate(date);
-            updateDate();
+            if (data != null && data.hasExtra(DatePickerFragment.EXTRA_DATE)) {
+                Date date = (Date) data.getSerializableExtra(DatePickerFragment.EXTRA_DATE);
+                if (date != null) {
+                    mBook.setDate(date);
+                    updateDate();
+                }
+            }
+        } else if (requestCode == REQUEST_PHOTO) {
+            updatePhotoView();
         }
     }
 
     @Override
-    public void onCreateOptionsMenu(Menu menu, MenuInflater inflater) {
+    public void onCreateOptionsMenu(@NonNull Menu menu, @NonNull MenuInflater inflater) {
         super.onCreateOptionsMenu(menu, inflater);
         inflater.inflate(R.menu.fragment_book, menu);
     }
 
     @Override
-    public boolean onOptionsItemSelected(MenuItem item) {
+    public boolean onOptionsItemSelected(@NonNull MenuItem item) {
         if (item.getItemId() == R.id.menu_item_delete_book) {
             deleteBook();
             return true;
@@ -194,9 +287,9 @@ public class BookFragment extends Fragment {
     }
 
     private void deleteBook() {
-        BookLab.get(getActivity()).deleteBook(mBook);
-        Toast.makeText(getActivity(), "Книга удалена", Toast.LENGTH_SHORT).show();
-        if (getActivity() != null) {
+        if (mBook != null && getActivity() != null) {
+            BookLab.get(getActivity()).deleteBook(mBook);
+            Toast.makeText(getActivity(), "Книга удалена", Toast.LENGTH_SHORT).show();
             getActivity().finish();
         }
     }
@@ -204,6 +297,8 @@ public class BookFragment extends Fragment {
     @Override
     public void onPause() {
         super.onPause();
-        BookLab.get(getActivity()).updateBook(mBook);
+        if (mBook != null && getActivity() != null) {
+            BookLab.get(getActivity()).updateBook(mBook);
+        }
     }
 }
